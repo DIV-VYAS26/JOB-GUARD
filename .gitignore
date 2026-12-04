@@ -6,3 +6,25 @@ target/
 !.env.example
 *.pem
 *.key
+
+# Local tooling and generated files
+.local/
+.tools/
+/claude-freemodel
+/freemodel-api.py
+__pycache__/
+*.pyc
+.DS_Store
+
+# Local cloud credentials and private key stores
+/.aws/
+/.gcloud/
+/.config/gcloud/
+/credentials*.json
+service-account*.json
+service_account*.json
+application_default_credentials.json
+*.p12
+*.pfx
+*.jks
+*.keystore

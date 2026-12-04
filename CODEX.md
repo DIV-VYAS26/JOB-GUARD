@@ -38,119 +38,211 @@ billing, subscriptions, deployments, external resources, or dependency installs.
 
 ## Repository and current milestone
 
-- Active project: `/Users/divvyas/jobguard`.
-- Origin: `https://github.com/DIV-VYAS26/JOB-GUARD.git`.
-- Branch: `main`, tracking `origin/main`; baseline commit `e5cec78`.
-- All four existing commits were preserved by cloning. The original
-  `/Users/divvyas/jobqueue` folder and parent Git repository are out of scope.
-- Current milestone: foundation/bootstrap. This is not yet a working background
-  job processor. This batch adds engineering instructions and status tracking.
+- Active project and verified Git root: `/Users/divvyas/jobguard`.
+- Origin: `https://github.com/DIV-VYAS26/JOB-GUARD.git`; `main` tracks `origin/main`.
+- Phase 1 lifecycle and retry policy are implemented and verified by focused and
+  full Maven test runs. Ready for review and a separately approved commit.
+- Existing history is preserved. The original `/Users/divvyas/jobqueue` folder and
+  parent Git repository are out of scope. No Phase 1 commit or push is authorized.
 
 ## Implemented features
 
 - Java 21 compilation target; Spring Boot 3.5.16; Maven Wrapper pins Maven 3.9.11.
-- `JobGuardApplication` starts the application and component scanning.
-- `GET /health` returns HTTP 200 and JSON `{"status":"UP"}` through Spring MVC
-  and embedded Tomcat. This is HTTP liveness, not database or worker readiness.
-- Application name is `jobguard`; server port is `${PORT:8080}`.
-- Direct dependencies: Spring Web and Spring Boot Test (test scope only).
-- One random-port HTTP integration test checks status, JSON content type, and
-  the typed health response.
-- Local exclusions in `.git/info/exclude` protect unrelated FreeModel tooling,
-  local tooling/configuration, and common credential files. They are not shared
-  through commits. Tracked `.gitignore` excludes build output and common secrets.
+- Spring Boot application with `GET /health` returning HTTP 200 and JSON
+  `{"status":"UP"}`. This is HTTP liveness, not database or worker readiness.
+- Application name `jobguard`; server port `${PORT:8080}`.
+- Direct dependencies remain Spring Web and Spring Boot Test (test scope only).
+- `JobState` defines PENDING, PROCESSING, RETRY_WAIT, COMPLETED, and DEAD.
+  `canTransitionTo` checks legality and `transitionTo` returns the accepted next
+  enum value or throws `IllegalStateException`; no mutable job entity exists yet.
+- Only these transitions are allowed: PENDING -> PROCESSING; PROCESSING ->
+  COMPLETED, RETRY_WAIT, or DEAD; RETRY_WAIT -> PROCESSING. Self-transitions and
+  every outgoing terminal-state transition are rejected. Null targets are rejected.
+- Immutable plain-Java `RetryPolicy` validates maximum total attempts, positive
+  initial delay, whole-number multiplier >= 1, and maximum delay >= initial delay.
+- `isExhausted` accepts nonnegative completed-attempt counts and returns true at
+  or above the total-attempt limit. `delayAfterFailure` rejects unstarted and
+  exhausted attempt numbers; it returns deterministic capped exponential backoff.
+- Shared `.gitignore` now protects local tooling, cloud configuration, service-account
+  key filenames, private keystores, existing environment files, and build output.
+  Local `.git/info/exclude` remains intact; no existing files were removed.
 
 ## Tests and verified results
 
-No Maven tests or application runtime checks were run in this clone during this
-instructions-only batch. No dependencies were installed or changed.
+### Current Phase 1 verification — 2026-12-04
 
-Earlier audit evidence from `/Users/divvyas/jobqueue`, whose source and test
-files matched this clone at setup:
+Earlier verification ran the following online commands from this repository with
+explicit user approval to download standard Maven build/test artifacts:
 
-| Check | Result and scope |
-| --- | --- |
-| Existing Surefire report, November 15 | 1 test, 0 failures, 0 errors, 0 skipped; historical report, not a fresh execution. |
-| Offline `./mvnw -o compile`, December 4 | Passed incrementally; existing classes were up to date, not a clean rebuild. |
-| Offline `./mvnw -o verify`, December 4 | Blocked before tests: missing `surefire-junit-platform:3.5.6`. |
-| Offline `./mvnw -o clean verify`, December 4 | Blocked before cleaning: missing `maven-clean-plugin:3.4.1`. |
-| Existing JAR smoke check, December 4 | HTTP 200, `application/json`, `{"status":"UP"}`; process stopped afterward. This verifies the old packaged artifact. |
+```sh
+./mvnw -Dtest=JobStateTests,RetryPolicyTests test
+./mvnw test
+```
 
-This batch: both new Markdown files were inspected and passed explicit final
-newline/trailing-whitespace checks. `git diff --check` passed; tracked files had
-no differences from HEAD. Git status showed only `AGENTS.md` and `CODEX.md` as
-untracked additions. These documentation checks do not establish application
-test success.
+| Run | Tests | Failures | Errors | Skipped | Result |
+| --- | --- | --- | --- | --- | --- |
+| Focused Phase 1, before hardening | 63 | 0 | 0 | 0 | BUILD SUCCESS |
+| Full suite, before hardening | 64 | 0 | 0 | 0 | BUILD SUCCESS |
+| Full suite, after hardening (`./mvnw test`) | 70 | 0 | 0 | 0 | BUILD SUCCESS |
+
+- Latest full-suite breakdown: JobStateTests 31; RetryPolicyTests 38;
+  JobGuardApplicationTests 1. Fresh hardening run: December 4, 2026, 16:13 IST.
+  All existing tests were retained; six new retry cases passed.
+- The missing Surefire provider was resolved from Maven Central over HTTPS:
+  `surefire-junit-platform:3.5.6`, `common-java5:3.5.6`,
+  `junit-platform-launcher:1.12.2`, and associated POMs were downloaded.
+- The bounded hardening follow-up added tests only; production JobState and
+  RetryPolicy are unchanged. No POM/dependency-version changes, system installs,
+  cloud actions, or billing changes occurred. Tests used local execution;
+  the full suite opened a local random HTTP port.
+- Logs: `/private/tmp/jobguard-phase1-focused-online.log` and
+  `/private/tmp/jobguard-phase1-full-online.log` (earlier verification), and
+  `/private/tmp/jobguard-phase1-hardening-tests.log` (latest run). Surefire reports
+  are under ignored `target/surefire-reports/`.
+- `git diff --check` passed. Reviewed the pending Phase 1 source/tests and CODEX
+  changes; no files were staged, committed, or pushed.
+- The earlier offline test attempt was blocked by the uncached provider; that
+  test-execution blocker is now resolved. Packaging and `clean verify` were not
+  run, so these test results are not a claim of deployment/package validation.
+
+Verified unit coverage:
+
+- All 5 legal and 20 illegal state pairs, including every terminal/self-transition;
+  terminal-state classification and null-target rejection.
+- Initial retry delay, exponential growth, exact/above-cap delays, nanosecond
+  precision, constant backoff, and repeatable calculation. Added five valid-policy
+  cases asserting nondecreasing delays and initial/maximum bounds, plus the
+  fractional-second sequence 1.75 -> 3.5 -> 5 seconds with a 5-second cap.
+- The two enormous-attempt-count regression tests now have generous 10-second
+  JUnit timeouts on separate test threads.
+- Exhaustion before/at/above the maximum, one-total-attempt policy, invalid attempt
+  numbers, invalid/null durations, invalid limits, and invalid multipliers.
+- Integer.MAX_VALUE attempt limits, Long.MAX_VALUE multiplier, and Duration
+  multiplication overflow without converting the delay to a long nanosecond count.
+
+### Hardening and Maven integrity verification
+
+- Before editing `.gitignore`, inspected all tracked filenames and screened their
+  contents for common credential markers; no matches were found. This is a focused
+  check, not a guarantee that every possible secret can be detected.
+- Verified representative cloud/key/tooling paths match tracked `.gitignore` rules;
+  source, tests, documentation, wrapper files, and `.env.example` remain eligible
+  for tracking. Existing ignore rules were preserved verbatim.
+- Exact configured distribution remains Maven 3.9.11 ZIP:
+  `https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.zip`.
+- On 2026-12-04, downloaded those exact bytes into memory (no installation) and
+  matched SHA-512 against the authoritative Apache release checksum:
+  `https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.zip.sha512`.
+- Apache publishes SHA-512 for this archive. After that independent comparison
+  passed, computed SHA-256 from the verified ZIP bytes and configured
+  `distributionSha256Sum=0d7125e8c91097b36edb990ea5934e6c68b4440eef4ea96510a0f6815e7eeadb`.
+  This is a derived SHA-256 of the verified official distribution, not a claim that
+  Apache published a separate SHA-256 file. Evidence metadata is in
+  `/private/tmp/jobguard-maven-checksum-verification.json`.
+- Current tests reused cached Maven. A fresh wrapper bootstrap was not attempted;
+  the checksum setting protects future ZIP downloads, not an existing Maven cache.
+
+### Historical evidence — not current test results
+
+Earlier audit of the matching foundation in `/Users/divvyas/jobqueue` found a
+November 15 report with 1 passing health test and verified the old JAR's health
+response on December 4. Those results do not validate the new Phase 1 code.
+The earlier offline `clean verify` also lacked `maven-clean-plugin:3.4.1`;
+that command was not repeated during Phase 1.
 
 ## Architecture decisions and boundaries
 
-### Implemented
+### Implemented decisions
 
-- Conventional Maven layout and a single Spring Boot application.
-- Current flow: HTTP client -> Tomcat -> Spring MVC -> health controller -> JSON.
-- Java release 21 is explicit in the POM. The earlier audit used JDK 23.0.2;
-  runtime availability and suitability should be checked when needed.
-- Maven Wrapper avoids requiring a global Maven installation.
+- Domain behavior is plain Java in `com.jobguard.job`, independent of Spring,
+  persistence, wall clocks, scheduling, and external services.
+- State and retry decisions remain separate. A future service must decide whether
+  a failure transitions PROCESSING -> RETRY_WAIT or PROCESSING -> DEAD using the
+  policy; the enum alone does not know attempt counts.
+- maxAttempts includes the first execution. Before execution, completed attempts
+  are 0. The first failed execution completes attempt 1. If another attempt is
+  available, delay after failed attempt n is
+  `min(maxDelay, initialDelay * multiplier^(n - 1))`.
+- Example: maxAttempts=5, initialDelay=2 seconds, multiplier=2, maxDelay=10 seconds
+  yields retry delays 2, 4, 8, 10 seconds after failures 1 through 4. Failure 5
+  exhausts the policy; no delay is returned.
+- Multiplier is an integer long >= 1; fractional growth is not supported. A value
+  of 1 gives constant backoff and returns immediately even for huge attempt counts.
+- Duration multiplication preserves nanoseconds. Positive overflow saturates at
+  maxDelay; repeated multiplication stops at the cap. For multipliers >= 2,
+  Duration's bounded range means even huge attempt numbers require few iterations.
+- No jitter, sleeping, scheduling, worker claims, lease expiry, crash-recovery
+  transitions, mutable job entity, database schema, or new REST endpoints exist.
 
-### Planned or proposed; not implemented
+### Planned; not implemented or authorized
 
-- Supabase PostgreSQL will store durable jobs and execution history; Flyway will
-  manage schema changes. README lists JPA/Hibernate as the planned ORM; an earlier
-  audit proposed explicit Spring JDBC for queue SQL. Persistence approach remains
-  to be agreed before implementation; neither dependency exists yet.
-- JobGuard will own job state, atomic claiming, leases, attempts, retry scheduling,
-  and crash recovery. Target at-least-once execution with idempotent effects.
-- Google Cloud Workflows will coordinate email-specific external steps. It must
-  not duplicate JobGuard's job ownership/recovery logic. Track workflow execution
-  and final outcomes; starting a workflow is not proof of email delivery.
-- Verify Razorpay webhook signatures over raw request bytes. Use event and
-  business deduplication constraints; persist verified payment state and the
-  confirmation-email job in one database transaction before acknowledging.
-- Email delivery needs a provider and stable idempotency identifiers; exactly-once
-  delivery must not be assumed. Provider choice is pending.
-- No local Docker, WSL, or Linux installation. Google Cloud worker hosting must
-  support execution between requests; deployment configuration is undecided.
+- Spring JDBC is the proposed persistence approach for explicit queue SQL and
+  transaction boundaries, subject to Phase 2 implementation review. README still
+  lists JPA/Hibernate; that plan must be reconciled when the persistence decision
+  is approved. Neither JDBC/JPA nor Flyway dependencies have been added.
+- JobGuard will own durable state, claiming, attempts, retries, leases, and recovery;
+  target at-least-once execution with idempotent effects.
+- Workflows will coordinate email-specific steps; JobGuard must track execution
+  and final outcomes rather than treating workflow startup as delivered email.
+- Verify Razorpay signatures over raw bytes and atomically store deduplicated
+  payment events and email jobs. Email delivery needs stable idempotency identifiers.
+- All cloud choices remain subject to the permanent ₹0 policy above.
 
 ## Current blockers and constraints
 
-- Fresh automated verification remains unverified in this clone. Earlier offline
-  builds lacked the test provider and clean plugin listed above; recheck the cache
-  when testing is approved. More transitive artifacts may need resolution.
-- Dependency downloads require approval. Do not work around this by installing
-  unrelated tooling or weakening tests.
-- No database configuration, migrations, job model, job APIs, workers, retries,
-  recovery, payment integration, email integration, dashboard, or deployment exists.
-- Cloud account/resource availability is not established by this repository.
-  Credentials must not be requested in chat or stored in tracked files.
-- Git history and repository isolation are established; there is no current Git
-  setup blocker. No commit, push, deployment, or cloud creation is authorized by
-  this documentation batch.
+- No remaining Phase 1 test-execution blocker or observed test failure. Future
+  dependency downloads still require approval; this task authorized the Maven
+  artifacts needed for these verification runs only.
+- No database, migrations, workers, job REST APIs, recovery, payments, email,
+  frontend, or deployment is implemented. Persistence integration needs a separate
+  approved batch and a verified zero-cost development option.
+- Cloud account/resource availability and current pricing are unverified. Do not
+  activate integrations, billing, subscriptions, or resources based on the roadmap.
+- Do not commit or push Phase 1 until user review and explicit approval.
 
-## Planned cloud integrations
+## Planned integrations and roadmap
 
-All entries below are planned, not connected or verified:
+1. Phase 1: lifecycle and retry policy — implemented and hardened; latest full
+   suite has 70 passing tests, no failures, errors, or skips. Earlier focused run
+   had 63 passing tests before the six new hardening cases.
+2. Phase 2: Supabase PostgreSQL persistence — next milestone, not started.
+3. Phase 3: background workers, retries, leases, recovery — not started.
+4. Phase 4: REST job submission and monitoring APIs — not started.
+5. Phase 5: Razorpay Test Mode webhooks — not started.
+6. Phase 6: Google Cloud Workflows and email integration — not started.
+7. Phase 7: React + TypeScript dashboard — not started.
+8. Phase 8: deployment feasibility confirmation and reliability tests — not started.
+   A strict ₹0 feasibility gate is required before each external integration,
+   including Phases 2 and 6; do not defer the first cost check until Phase 8.
 
-- Supabase PostgreSQL: isolated development storage, least-privilege database
-  access, verified TLS, and an appropriate direct/pooler connection strategy.
-- Razorpay Test Mode: verified server-side payment events and duplicate handling.
-- Google Cloud Workflows: confirmation-email orchestration and result tracking.
-- Email provider: sender identity, templates, test recipients, and delivery API.
-- Google Cloud SDK and deployment: authenticated local development, selected
-  project/region, IAM, cloud build/deployment, and a suitable worker runtime.
-- Secret Manager and service identities for deployed credentials; private local
-  configuration for development. Spring Boot does not automatically load `.env`.
-- React + TypeScript dashboard: secured backend monitoring and recovery APIs.
+Google Cloud SDK/Run, email-provider selection, secure credentials, IAM, and any
+managed secrets also remain planned. No service is claimed to be free. Verify
+current official pricing and guarantees before proposing use; stop and offer a
+safer alternative if ₹0 cannot be guaranteed. No Docker, WSL, or Linux install.
 
-## Next development milestone
+## Next milestone: Supabase persistence
 
-Proposed next milestone: job lifecycle contract, followed by durable persistence.
-Requires approval before starting.
+Phase 1 is verified and ready for review; do not commit or push without approval.
+Only in a separately approved Phase 2 batch, agree the persistence approach,
+verify a strictly zero-cost database option, and implement durable job storage
+and migrations. Defer job REST endpoints to Phase 4.
 
-1. Agree the minimal states, allowed transitions, and failure/retry semantics.
-2. Implement a small lifecycle model with meaningful transition tests.
-3. With approval, resolve Maven artifacts and run tests; report actual outcomes.
-4. Then choose persistence access, add Flyway/Supabase storage and job APIs, and
-   test against isolated PostgreSQL before adding workers and crash recovery.
+### Required decisions before persistence/workers
 
-Later milestones: worker reliability; verified payment-to-email flow; cloud
-orchestration/deployment; monitoring dashboard. None is implemented yet.
+- Attempt accounting for worker crashes: decide when an attempt is reserved or
+  consumed, how abandoned executions are recorded, and how crash loops reach
+  exhaustion. Completed-attempt semantics must be mapped explicitly to future
+  claim/start accounting; no worker behavior is implemented yet.
+- Database state/schema invariants: define authoritative job/attempt records,
+  legal states and count constraints, due-time indexes, retry-policy snapshots,
+  idempotency uniqueness, and conditional ownership/version checks. Worker claim
+  and stale-completion behavior must be tested with PostgreSQL semantics later.
+- Timestamp overflow: specify operational delay/timestamp bounds and precision;
+  validate `Instant + Duration` and PostgreSQL timestamp ranges independently of
+  the retry multiplication cap. Do not assume the full Java Duration range is
+  schedulable in a database.
+- Supabase free-plan/billing risk: verify current official plan limits, billing
+  requirements, overage/upgrade behavior, and whether strict zero-cost operation
+  can be guaranteed before use. Record dated authoritative sources. Pricing has
+  not been verified in this batch; do not create resources or enable billing.
+  If ₹0 cannot be guaranteed, stop and propose a safer alternative.
