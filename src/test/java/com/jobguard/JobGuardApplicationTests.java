@@ -1,9 +1,13 @@
 package com.jobguard;
 
+import javax.sql.DataSource;
+
+import com.jobguard.job.persistence.JdbcJobRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
@@ -16,6 +20,15 @@ class JobGuardApplicationTests {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Test
+    void startsWithoutDatabaseOrRepository() {
+        assertThat(context.getBeansOfType(DataSource.class)).isEmpty();
+        assertThat(context.getBeansOfType(JdbcJobRepository.class)).isEmpty();
+    }
 
     @Test
     void healthEndpointReturnsUp() {

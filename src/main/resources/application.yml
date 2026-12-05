@@ -1,6 +1,17 @@
 spring:
   application:
     name: jobguard
+  # Phase 2B deliberately has no DataSource or PostgreSQL driver configured.
+  # Future integration must explicitly supply a DataSource after approval.
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  sql:
+    init:
+      mode: never
 
 server:
   port: ${PORT:8080}
+
+jobguard:
+  persistence:
+    enabled: false

@@ -1,0 +1,4 @@
+<configuration>
+    <!-- Failsafe fork only. JDBC/pool exceptions may include connection strings. -->
+    <root level="OFF"/>
+</configuration>
